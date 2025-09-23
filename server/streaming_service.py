@@ -4,7 +4,8 @@ from core_utils import (
     MODEL,
     VOICE_NAME,
     SEND_SAMPLE_RATE,
-    SYSTEM_INSTRUCTION
+    SYSTEM_INSTRUCTION,
+    GOOGLE_AI_API_KEY
 )
 import asyncio
 import json
@@ -46,6 +47,10 @@ class StreamingService(BaseStreamServer):
             if google_maps_api_key == "YOUR_GOOGLE_MAPS_API_KEY_HERE":
                 print(
                     "WARNING: GOOGLE_MAPS_API_KEY is not set. Please set it as an environment variable or in the script.")
+
+        # For Google ADK
+        if GOOGLE_AI_API_KEY:
+            os.environ["GOOGLE_API_KEY"] = GOOGLE_AI_API_KEY
 
         # Initialize ADK components
         self.agent = Agent(

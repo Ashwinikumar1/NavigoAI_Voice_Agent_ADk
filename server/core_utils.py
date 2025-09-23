@@ -6,6 +6,7 @@ import os
 import websockets
 import traceback
 from websockets.exceptions import ConnectionClosed
+from dotenv import load_dotenv
 
 # Set up logging
 logging.basicConfig(level=logging.INFO,
@@ -20,6 +21,7 @@ PROJECT_ID = os.environ.get("PROJECT_ID")
 LOCATION = os.environ.get("LOCATION")
 MODEL = os.environ.get("MODEL")
 VOICE_NAME = os.environ.get("VOICE_NAME")
+GOOGLE_AI_API_KEY = os.environ.get("GOOGLE_AI_API_KEY")
 GOOGLE_GENAI_USE_VERTEXAI = "FALSE"
 
 

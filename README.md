@@ -32,14 +32,17 @@ This project implements a real-time, multimodal voice assistant using the Google
 
 - Python 3.8+
 - `pip` for package management
-- An active Google Cloud project with the required APIs enabled.
+- Google AI API key from [Google AI Studio](https://aistudio.google.com/app/apikey)
+- An active Google Cloud project with the required APIs enabled
 
 ### 1. Set Up Environment Variables
 
-Create a `.env` file in the `server/` directory and add your Google Maps API key:
+Create a `.env` file in the `server/` directory and add your API keys and configuration:
 
 ```
-GOOGLE_MAPS_API_KEY="YOUR_API_KEY_HERE"
+GOOGLE_MAPS_API_KEY="YOUR_GOOGLE_MAPS_API_KEY_HERE"
+GOOGLE_AI_API_KEY="YOUR_GOOGLE_AI_API_KEY_HERE"
+MODEL="gemini-2.0-flash-exp"
 ```
 
 ### 2. Install Dependencies
