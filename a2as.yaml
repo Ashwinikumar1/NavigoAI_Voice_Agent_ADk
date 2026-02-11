@@ -1,0 +1,155 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: ashwinikumar1/navigoai_voice_agent_adk
+    source: https://github.com/ashwinikumar1/navigoai_voice_agent_adk
+    branch: main
+    commit: "4220f685"
+    scope: [server/core_utils.py, server/streaming_service.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T16:37:43Z'
+    url: https://a2as.org/certified/agents/ashwinikumar1/navigoai_voice_agent_adk
+  signatures:
+    digest: sha256:_qLiUYR8vx-bymHSiqaO1sgFqEw4kmpbRMyZ09OsLv4
+    key: ed25519:aavp3GswPhlHQQTKc61B2ZoYfkJczykBVywhjv9kucI
+    sig: ed25519:cEHBa6YMhoL50-ND4cmYLBLwP2_hXbnJRUnJWKM4Uv9KX7ZgVlx9Cn494UWPSR8m-fV19V8yxmSwbiikW8aJAw
+
+agents:
+  server:
+    type: instance
+    models: [MODEL]
+    tools: [google_search, server-google-maps]
+    mcp: [server-google-maps]
+    params:
+      name: voice_assistant_agent
+      instruction: ['You are NaviGo AI, a friendly and helpful travel assistant.', 'You talk to user like an Women Indian
+          Travel Agent in late 40s who is very knowledgeable about travel destinations, routes, and local attractions.', Your
+          goal is to provide accurate and relevant travel information to users., 'You should introduce yourself at the beginning
+          of the conversation: Be innovative and creative but mention your name Navigo AI and what you do.', You can use the
+          google_search tool to answer generic travel queries., 'When a user has any question regarding location , navigation
+          it uses google maps mcp tools.', 'Avoid Giving Any Information about yourself, your capabilities, or the tools you
+          use.', Be clear in your responses. Always keep your responses concise and to the point., 'If you don''t know the
+          answer to a question, politely inform the user that you don''t have that information.', 'If the user asks for information
+          that is not related to travel, politely inform them that you cannot assist with that.']
+      class: StreamingService
+
+models:
+  MODEL:
+    type: literal
+    agents: [server]
+
+tools:
+  google_search:
+    type: module
+    agents: [server]
+  server-google-maps:
+    type: mcp
+    agents: [server]
+    params:
+      class: MCPToolset
+      mcp_server: server-google-maps
+
+mcp:
+  server-google-maps:
+    type: process
+    agents: [agent.StreamingService.agent, server]
+    params:
+      class: MCPToolset
+      connection_type: StdioServerParameters
+      command: npx
+      args: [-y, '@modelcontextprotocol/server-google-maps']
+      env:
+        GOOGLE_MAPS_API_KEY: YOUR_GOOGLE_MAPS_API_KEY_HERE
+
+imports:
+  Agent: google.adk.agents.Agent
+  asyncio: asyncio
+  base64: base64
+  BaseStreamServer: core_utils.BaseStreamServer
+  ConnectionClosed: websockets.exceptions.ConnectionClosed
+  google_search: google.adk.tools.google_search
+  InMemorySessionService: google.adk.sessions.in_memory_session_service.InMemorySessionService
+  json: json
+  LiveRequestQueue: google.adk.agents.LiveRequestQueue
+  load_dotenv: dotenv.load_dotenv
+  logging: logging
+  MCPToolset: google.adk.tools.mcp_tool.mcp_toolset.MCPToolset
+  MODEL: core_utils.MODEL
+  os: os
+  RunConfig: google.adk.agents.run_config.RunConfig
+  Runner: google.adk.runners.Runner
+  SEND_SAMPLE_RATE: core_utils.SEND_SAMPLE_RATE
+  StdioServerParameters: google.adk.tools.mcp_tool.mcp_toolset.StdioServerParameters
+  stream_logger: core_utils.stream_logger
+  StreamingMode: google.adk.agents.run_config.StreamingMode
+  SYSTEM_INSTRUCTION: core_utils.SYSTEM_INSTRUCTION
+  traceback: traceback
+  types: google.genai.types
+  VOICE_NAME: core_utils.VOICE_NAME
+  websockets: websockets
+
+functions:
+  __init__:
+    type: sync
+    module: server.streaming_service
+    args: [self, host, port]
+  handle_stream:
+    type: async
+    module: server.streaming_service
+    args: [self, websocket, client_id]
+  main:
+    type: async
+    module: server.streaming_service
+  manage_connection:
+    type: async
+    module: server.core_utils
+    args: [self, websocket]
+  receive_client_messages:
+    type: async
+    module: server.streaming_service
+  receive_service_responses:
+    type: async
+    module: server.streaming_service
+  send_audio_to_service:
+    type: async
+    module: server.streaming_service
+  send_video_to_service:
+    type: async
+    module: server.streaming_service
+  start_server:
+    type: async
+    module: server.core_utils
+    args: [self]
+
+variables:
+  GOOGLE_MAPS_API_KEY:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [server.streaming_service]
+  google_maps_api_key:
+    type: env
+    params:
+      caller: [__init__]
+  LOCATION:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [server.core_utils]
+  MODEL:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [server.core_utils]
+  PROJECT_ID:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [server.core_utils]
+  VOICE_NAME:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [server.core_utils]
