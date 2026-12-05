@@ -98,6 +98,7 @@ sequenceDiagram
 .
 ├── client/
 │   ├── interface.html        # UI: mic button, transcript, audio indicator
+│   ├── config.js             # SERVER_URL (WebSocket endpoint) – local or deployed
 │   ├── sound_handler.js      # WebSocket client, mic capture (16 kHz), playback (24 kHz)
 │   └── stream_manager.js     # Adds webcam/screen frame streaming
 ├── server/
@@ -163,6 +164,8 @@ The server listens on `ws://localhost:8080`.
 
 Open [`client/interface.html`](client/interface.html) directly, or serve it with `python3 -m http.server -d client 5500` and visit `http://localhost:5500/interface.html`. The page connects to `ws://localhost:8080` on load.
 
+To point the client at a deployed server, set `SERVER_URL` in [`client/config.js`](client/config.js), or append `?server=wss://<your-server-host>` to the page URL.
+
 ## 💬 Usage
 
 1. Click the mic button and allow microphone access.
@@ -171,7 +174,7 @@ Open [`client/interface.html`](client/interface.html) directly, or serve it with
    - *"How long does it take to drive from Bangalore to Mysore?"* uses Google Maps MCP.
 3. NaviGo AI answers out loud while the transcript fills in. Speak over it to interrupt.
 
-To change behaviour, edit `SYSTEM_INSTRUCTION` in [`server/core_utils.py`](server/core_utils.py). To change tools or the port, edit `Agent(tools=[...])` and `StreamingService(host="0.0.0.0", port=8080)` in [`server/streaming_service.py`](server/streaming_service.py); update the URL in `client/interface.html` if the port changes.
+To change behaviour, edit `SYSTEM_INSTRUCTION` in [`server/core_utils.py`](server/core_utils.py). To change tools or the port, edit `Agent(tools=[...])` and `StreamingService(host="0.0.0.0", port=8080)` in [`server/streaming_service.py`](server/streaming_service.py); update `SERVER_URL` in `client/config.js` if the port changes.
 
 ### WebSocket message protocol
 

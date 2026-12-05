@@ -3,7 +3,7 @@
  */
 
 class SoundHandler {
-    constructor(serverUrl = 'ws://localhost:8765') {
+    constructor(serverUrl = window.NAVIGO_CONFIG?.SERVER_URL || 'ws://localhost:8080') {
         this.serverUrl = serverUrl;
         this.ws = null;
         this.recorder = null;

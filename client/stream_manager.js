@@ -3,7 +3,7 @@
  */
 
 class StreamManager extends SoundHandler {
-    constructor(serverUrl = 'wss://localhost:8080') {
+    constructor(serverUrl = window.NAVIGO_CONFIG?.SERVER_URL || 'ws://localhost:8080') {
         super(serverUrl);
 
         // Video streaming properties

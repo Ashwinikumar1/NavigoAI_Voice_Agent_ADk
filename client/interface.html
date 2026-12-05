@@ -160,12 +160,13 @@
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script src="sound_handler.js"></script>
     <script src="stream_manager.js"></script>
 
     <script>
-        // Initialize variables
-        const stream = new StreamManager('ws://localhost:8080');
+        // Initialize variables (server URL comes from config.js)
+        const stream = new StreamManager(window.NAVIGO_CONFIG.SERVER_URL);
         stream.maxReconnectAttempts = 0;
         let isRecording = false;
         // DOM elements
