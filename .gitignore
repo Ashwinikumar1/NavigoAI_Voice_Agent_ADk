@@ -1,0 +1,38 @@
+# Environment variables / secrets
+.env
+.env.*
+!.env.example
+server/.env
+
+# Docker and cloud build files (kept local)
+server/cloudbuild.yaml
+server/Dockerfile
+client/cloudbuild.yaml
+client/Dockerfile
+client/nginx.conf
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Node (npx cache / local tooling)
+node_modules/
+
+# Logs
+*.log
+logs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
