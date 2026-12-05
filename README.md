@@ -1,6 +1,6 @@
-# NaviGo AI — Real-Time Voice Travel Agent with Gemini & Google ADK
+# NaviGo AI: Real-Time Voice Travel Agent with Gemini & Google ADK
 
-> A voice-first AI travel assistant that streams live audio between the browser and Gemini's native-audio model through the Google Agent Development Kit (ADK), with Google Search and Google Maps (MCP) tools.
+> A voice-first travel assistant that streams live audio between the browser and Gemini's native-audio model through the Google Agent Development Kit (ADK), with Google Search and Google Maps (MCP) tools.
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Google ADK](https://img.shields.io/badge/Google%20ADK-Agent%20Development%20Kit-4285F4?logo=google&logoColor=white)
@@ -10,35 +10,38 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-Web%20Audio%20API-F7DF1E?logo=javascript&logoColor=black)
 
 > [!NOTE]
-> **📰 Featured in the Google Cloud Blog:** [Build a real-time voice agent with Gemini & ADK](https://cloud.google.com/blog/products/ai-machine-learning/build-a-real-time-voice-agent-with-gemini-adk).
-> A step-by-step walkthrough of this code is also available in [docs/blog.md](docs/blog.md).
+> Featured on the Google Cloud Blog: [Build a real-time voice agent with Gemini & ADK](https://cloud.google.com/blog/products/ai-machine-learning/build-a-real-time-voice-agent-with-gemini-adk). The full walkthrough is also in [docs/blog.md](docs/blog.md).
 
 ---
 
 ## 📖 Overview
 
-Classic voice assistants chain three systems — Speech-to-Text → LLM → Text-to-Speech — which adds latency and loses tone and nuance. **NaviGo AI** instead uses Gemini's **native audio** model end-to-end: raw microphone audio is streamed to the model and spoken audio is streamed back, over a single bidirectional session managed by ADK.
+Classic voice assistants chain Speech-to-Text, an LLM and Text-to-Speech. Each hop adds latency and strips out tone. NaviGo AI uses Gemini's native-audio model end to end: raw microphone audio goes to the model and spoken audio comes back over one bidirectional ADK session. The agent answers general travel questions with Google Search and route or location questions with the Google Maps MCP server (`@modelcontextprotocol/server-google-maps`).
 
-The agent has a travel-assistant persona ("NaviGo AI") and can:
+## 🧭 What I built, step by step
 
-- answer general travel questions using **Google Search**, and
-- answer location / navigation questions using the **Google Maps MCP server** (`@modelcontextprotocol/server-google-maps`).
+1. **Agent.** An ADK `Agent` with the NaviGo AI travel persona (`SYSTEM_INSTRUCTION` in `core_utils.py`). Model and voice come from `MODEL` and `VOICE_NAME` so I can swap native-audio models without touching code.
+2. **Tools.** ADK's built-in `google_search` for open travel questions, plus an `MCPToolset` that launches the Google Maps MCP server over stdio via `npx`. Using MCP meant I got directions and place lookups without writing a Maps client.
+3. **WebSocket server.** `BaseStreamServer` (`websockets`, port 8080) accepts browser connections and sends a `ready` message once the session is up.
+4. **Live session.** Each connection gets its own `InMemorySessionService` session, a `LiveRequestQueue`, and `Runner.run_live` with `StreamingMode.BIDI`, `response_modalities=["AUDIO"]` and input/output transcription enabled.
+5. **Concurrent pipeline.** An `asyncio.TaskGroup` per client runs four tasks: receive client messages, forward audio, forward JPEG frames, and relay model audio, transcripts, `interrupted` and `turn_complete` events. Separating them keeps playback flowing while the user is still talking, which is what makes barge-in work.
+6. **Browser client.** `sound_handler.js` captures the mic as 16 kHz PCM16 and plays 24 kHz PCM back, stopping playback on `interrupted`. `stream_manager.js` adds webcam and screen-frame capture. `interface.html` shows the live transcript.
+7. **Write-up.** I wrote the build guide that ran on the Google Cloud Blog ([docs/blog.md](docs/blog.md)).
 
 ## 🏗️ Architecture
 
-> [!NOTE]
-> The code in this repo runs **locally** (Python WebSocket server + static HTML client). The diagram below is a **reference deployment on Google Cloud** — it shows how this agent would be hosted in production; it is not a claim that it is currently deployed this way.
+**Target architecture on Google Cloud.** Run locally today; this is the production target.
 
-![Google Cloud Architecture](docs/architecture/gcp_architecture.png)
+![Target architecture on Google Cloud](docs/architecture/gcp_architecture.png)
 
-- **Gemini Live API (Vertex AI or Gemini API)** — native-audio model that receives the user's 16 kHz PCM stream and streams 24 kHz speech + transcripts back; ADK's `google_search` tool is executed as Gemini grounding.
-- **Cloud Run** — hosts `server/streaming_service.py` (WebSocket on :8080, ADK `Runner.run_live` in BIDI mode) with the Google Maps MCP server launched in the same container via `npx`.
-- **HTTPS Load Balancer + Cloud Storage** — terminates TLS for `wss://` traffic (optionally behind IAP / auth) and serves the static `client/` files.
-- **Secret Manager + IAM service account** — injects `GOOGLE_MAPS_API_KEY` / API keys at runtime; a dedicated least-privilege service account calls Vertex AI.
-- **Cloud Build + Artifact Registry** — build and store the container image, then deploy to Cloud Run.
-- **Cloud Logging + Cloud Monitoring** — server logs, session errors, latency and connection metrics.
+- **Gemini Live API (Vertex AI or Gemini API):** receives the 16 kHz PCM stream and returns 24 kHz speech plus transcripts. `google_search` runs as Gemini grounding.
+- **Cloud Run:** hosts `server/streaming_service.py` (WebSocket on :8080, `Runner.run_live` in BIDI mode), with the Maps MCP server launched in the same container via `npx`.
+- **HTTPS Load Balancer + Cloud Storage:** terminates TLS for `wss://` traffic (optionally behind IAP) and serves the static `client/` files.
+- **Secret Manager + IAM service account:** injects `GOOGLE_MAPS_API_KEY` at runtime; a least-privilege service account calls Vertex AI.
+- **Cloud Build + Artifact Registry:** build, store and deploy the container image.
+- **Cloud Logging + Cloud Monitoring:** server logs, session errors, latency and connection metrics.
 
-Diagram source: [`docs/architecture/gcp_architecture.py`](docs/architecture/gcp_architecture.py) (rendered with the [`diagrams`](https://diagrams.mingrammer.com/) library).
+Diagram source: [`docs/architecture/gcp_architecture.py`](docs/architecture/gcp_architecture.py), rendered with [`diagrams`](https://diagrams.mingrammer.com/).
 
 ### Request flow
 
@@ -71,22 +74,21 @@ sequenceDiagram
 
 ## ✨ Key Features
 
-- **Native-audio conversation** — `response_modalities=["AUDIO"]` with a configurable prebuilt voice (`VOICE_NAME`).
-- **Bidirectional streaming** — ADK `Runner.run_live` with `StreamingMode.BIDI` and a `LiveRequestQueue`.
-- **Live transcription** — input and output audio transcription are enabled and streamed to the UI as `user_transcript` / `text` messages.
-- **Barge-in / interruption handling** — server forwards `interrupted` events so the client can stop playback.
-- **Tool use mid-conversation** — ADK built-in `google_search` plus a Google Maps `MCPToolset` launched via `npx`.
-- **Concurrent pipeline** — per-client `asyncio.TaskGroup` with separate tasks for receiving client messages, sending audio, sending video frames, and relaying model responses.
-- **Multimodal-ready** — the server accepts JPEG video frames (`type: "video"`), and `stream_manager.js` contains webcam and screen-share capture helpers (not wired to a button in the default UI).
-- **Per-connection sessions** — each WebSocket connection gets its own ADK session in an `InMemorySessionService`.
+- **Native-audio conversation** with a configurable prebuilt voice.
+- **Bidirectional streaming** through `Runner.run_live`, `StreamingMode.BIDI` and a `LiveRequestQueue`.
+- **Live transcription** of both sides, sent to the UI as `user_transcript` and `text` messages.
+- **Barge-in:** the server forwards `interrupted` events and the client stops playback.
+- **Tool use mid-conversation:** `google_search` plus the Google Maps `MCPToolset`.
+- **Multimodal input:** the server accepts JPEG frames (`type: "video"`). `stream_manager.js` has webcam and screen-share capture; the default UI doesn't expose a button for it.
+- **Session resumption handles** are forwarded to the client as `session_id` messages when Gemini issues them.
 
 ## 🧰 Tech Stack
 
 | Layer | Technology |
 |---|---|
 | Agent framework | [Google ADK](https://google.github.io/adk-docs/) (`google-adk`) |
-| Model | Gemini 2.5 Flash native audio (configurable via `MODEL`) |
-| Tools | ADK `google_search`, Model Context Protocol Google Maps server |
+| Model | Gemini 2.5 Flash native audio (set via `MODEL`) |
+| Tools | ADK `google_search`, Google Maps MCP server |
 | Server | Python 3.11+, `asyncio`, `websockets`, `python-dotenv` |
 | Client | HTML, Tailwind CSS (CDN), vanilla JavaScript, Web Audio API, MediaDevices API |
 
@@ -96,16 +98,17 @@ sequenceDiagram
 .
 ├── client/
 │   ├── interface.html        # UI: mic button, transcript, audio indicator
-│   ├── sound_handler.js      # WebSocket client, mic capture (16 kHz), audio playback (24 kHz)
-│   └── stream_manager.js     # Extends the audio client with webcam/screen frame streaming
+│   ├── sound_handler.js      # WebSocket client, mic capture (16 kHz), playback (24 kHz)
+│   └── stream_manager.js     # Adds webcam/screen frame streaming
 ├── server/
-│   ├── core_utils.py         # Env config, system instruction, BaseStreamServer (WebSocket server)
-│   ├── streaming_service.py  # ADK Agent, tools, live session + streaming tasks (entry point)
-│   ├── requirements.txt      # Python dependencies
-│   ├── start_servers.sh      # Convenience script to run the server
-│   └── .env.example          # Template for required environment variables
+│   ├── core_utils.py         # Env config, system instruction, BaseStreamServer
+│   ├── streaming_service.py  # Agent, tools, live session and streaming tasks (entry point)
+│   ├── requirements.txt
+│   ├── start_servers.sh
+│   └── .env.example
 ├── docs/
-│   └── blog.md               # Step-by-step build guide (blog article)
+│   ├── architecture/         # GCP diagram and its source
+│   └── blog.md               # Build guide
 └── README.md
 ```
 
@@ -113,11 +116,11 @@ sequenceDiagram
 
 ### Prerequisites
 
-- **Python 3.11+** (the server uses `asyncio.TaskGroup`)
-- **Node.js / `npx`** — used to launch the Google Maps MCP server
-- A **Gemini API key** (Google AI Studio) *or* a Google Cloud project with Vertex AI enabled
-- A **Google Maps Platform API key**
-- A modern browser with microphone access
+- Python 3.11+ (the server uses `asyncio.TaskGroup`)
+- Node.js with `npx`, to launch the Maps MCP server
+- A Gemini API key from Google AI Studio, or a Google Cloud project with Vertex AI enabled
+- A Google Maps Platform API key
+- A browser with microphone access
 
 ### 1. Clone and install
 
@@ -134,42 +137,41 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# then edit .env
 ```
 
 | Variable | Used by | Description |
 |---|---|---|
 | `GOOGLE_API_KEY` | google-genai SDK | Gemini API key (when `GOOGLE_GENAI_USE_VERTEXAI=FALSE`) |
 | `GOOGLE_GENAI_USE_VERTEXAI` | google-genai SDK | `FALSE` for Gemini API key, `TRUE` for Vertex AI |
-| `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | google-genai SDK | Required only for Vertex AI |
-| `MODEL` | `core_utils.py` | Live native-audio model name, e.g. `gemini-2.5-flash-preview-native-audio-dialog` |
+| `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | google-genai SDK | Vertex AI only |
+| `MODEL` | `core_utils.py` | Native-audio model, e.g. `gemini-2.5-flash-preview-native-audio-dialog` |
 | `VOICE_NAME` | `core_utils.py` | Prebuilt voice, e.g. `Puck` |
-| `PROJECT_ID`, `LOCATION` | `core_utils.py` | Project / region settings |
-| `GOOGLE_MAPS_API_KEY` | `streaming_service.py` | Passed to the Google Maps MCP server |
+| `PROJECT_ID`, `LOCATION` | `core_utils.py` | Project and region |
+| `GOOGLE_MAPS_API_KEY` | `streaming_service.py` | Passed to the Maps MCP server |
 
-> [!IMPORTANT]
-> Never commit `server/.env`. It is listed in `.gitignore`.
+`server/.env` is git-ignored. Keep it that way.
 
 ### 3. Run the server
 
 ```bash
-cd server
 ./start_servers.sh          # or: python3 streaming_service.py
 ```
 
-The WebSocket server listens on `ws://localhost:8080`.
+The server listens on `ws://localhost:8080`.
 
 ### 4. Open the client
 
-Open [`client/interface.html`](client/interface.html) in your browser (or serve the folder, e.g. `python3 -m http.server -d client 5500` and visit `http://localhost:5500/interface.html`). The page connects to `ws://localhost:8080` automatically.
+Open [`client/interface.html`](client/interface.html) directly, or serve it with `python3 -m http.server -d client 5500` and visit `http://localhost:5500/interface.html`. The page connects to `ws://localhost:8080` on load.
 
 ## 💬 Usage
 
-1. Click the **mic** button and allow microphone access.
-2. Ask a travel question, for example:
-   - *"What are the must-see places in Jaipur for a weekend trip?"* → Google Search
-   - *"How long does it take to drive from Bangalore to Mysore?"* → Google Maps MCP
-3. NaviGo AI replies with spoken audio while the transcript appears in the UI. Speak over it to interrupt.
+1. Click the mic button and allow microphone access.
+2. Ask a travel question:
+   - *"What are the must-see places in Jaipur for a weekend trip?"* uses Google Search.
+   - *"How long does it take to drive from Bangalore to Mysore?"* uses Google Maps MCP.
+3. NaviGo AI answers out loud while the transcript fills in. Speak over it to interrupt.
+
+To change behaviour, edit `SYSTEM_INSTRUCTION` in [`server/core_utils.py`](server/core_utils.py). To change tools or the port, edit `Agent(tools=[...])` and `StreamingService(host="0.0.0.0", port=8080)` in [`server/streaming_service.py`](server/streaming_service.py); update the URL in `client/interface.html` if the port changes.
 
 ### WebSocket message protocol
 
@@ -182,44 +184,28 @@ Open [`client/interface.html`](client/interface.html) in your browser (or serve 
 | Server → Client | `audio` | base64 PCM, 24 kHz |
 | Server → Client | `text` / `user_transcript` | model / user transcription chunks |
 | Server → Client | `interrupted` / `turn_complete` | turn state |
-| Server → Client | `session_id` | session resumption handle (if provided) |
-
-## ⚙️ Configuration
-
-- **Persona / behaviour:** edit `SYSTEM_INSTRUCTION` in [`server/core_utils.py`](server/core_utils.py).
-- **Port:** `StreamingService(host="0.0.0.0", port=8080)` in [`server/streaming_service.py`](server/streaming_service.py); update the URL in `client/interface.html` if you change it.
-- **Tools:** add or remove tools in the `Agent(tools=[...])` list in `streaming_service.py`.
-
-## 🧭 What I built — step by step
-
-1. **Agent definition** — an ADK `Agent` with the NaviGo AI travel persona (`SYSTEM_INSTRUCTION` in `core_utils.py`) and a configurable native-audio Gemini model and prebuilt voice.
-2. **Tools** — attached ADK's built-in `google_search` and an `MCPToolset` that launches `@modelcontextprotocol/server-google-maps` over stdio via `npx`.
-3. **WebSocket server** — `BaseStreamServer` (`websockets`, port 8080) that accepts browser connections and sends a `ready` message.
-4. **Live session** — per connection, an `InMemorySessionService` session, a `LiveRequestQueue`, and `Runner.run_live` with `StreamingMode.BIDI`, `response_modalities=["AUDIO"]` and input/output transcription enabled.
-5. **Concurrent streaming pipeline** — an `asyncio.TaskGroup` with tasks for receiving client messages, forwarding audio and JPEG frames to the queue, and relaying model audio, transcripts, `interrupted` and `turn_complete` events.
-6. **Browser client** — `sound_handler.js` captures mic audio as 16 kHz PCM16 and plays back 24 kHz PCM with barge-in support; `stream_manager.js` adds webcam/screen-frame capture; `interface.html` shows the transcript.
-7. **Docs** — wrote the step-by-step build guide published on the Google Cloud Blog ([docs/blog.md](docs/blog.md)).
+| Server → Client | `session_id` | session resumption handle |
 
 ## 🔐 Security
 
-- **Secrets** — API keys live only in `server/.env` (git-ignored); [`server/.env.example`](server/.env.example) holds placeholders. In production, store `GOOGLE_MAPS_API_KEY` in **Secret Manager** and prefer Vertex AI with a service account over a Gemini API key.
-- **IAM least privilege** — run Cloud Run with a dedicated service account granted only `roles/aiplatform.user` and `roles/secretmanager.secretAccessor` on the needed secrets; restrict the Maps key by API and referrer/IP.
-- **Endpoint auth** — the demo WebSocket is unauthenticated and uses `ws://`. Production must use `wss://` behind an HTTPS load balancer with IAP or token (e.g. Firebase Auth / ID token) validation on connect, plus an `Origin` allow-list.
-- **Input validation** — validate message `type`, cap payload/frame size and rate per connection, and reject malformed base64 before forwarding to the model.
-- **PII / voice data** — audio and transcripts are not persisted by this code (in-memory sessions only). Keep it that way or define retention, avoid logging raw audio/transcripts, and disclose recording to users.
-- **Prompt injection & tool guardrails** — tool outputs (search results, Maps data) are untrusted; keep the agent's tools read-only, constrain scope via the system instruction, and consider ADK `before_tool_callback` / model callbacks to filter tool arguments and responses.
-- **Audit logging** — enable Cloud Audit Logs for Vertex AI and Secret Manager and log connection/session IDs (not content) to Cloud Logging.
+- **Secrets:** API keys live in `server/.env`; [`server/.env.example`](server/.env.example) holds placeholders. In production, put `GOOGLE_MAPS_API_KEY` in Secret Manager and use Vertex AI with a service account instead of a Gemini API key.
+- **Least privilege:** run Cloud Run as a dedicated service account with only `roles/aiplatform.user` and `roles/secretmanager.secretAccessor` on the needed secrets. Restrict the Maps key by API and referrer or IP.
+- **Endpoint auth:** the local WebSocket is unauthenticated `ws://`. In production, serve `wss://` behind an HTTPS load balancer, validate an IAP or ID token on connect, and enforce an `Origin` allow-list.
+- **Input validation:** check message `type`, cap payload size and rate per connection, and reject malformed base64 before it reaches the model.
+- **Voice data:** audio and transcripts are held in memory only. Don't log raw audio or transcripts, and tell users they are being recorded.
+- **Tool guardrails:** treat search results and Maps data as untrusted. Keep tools read-only and use ADK `before_tool_callback` or model callbacks to filter arguments and responses.
+- **Audit logging:** enable Cloud Audit Logs for Vertex AI and Secret Manager; log connection and session IDs, not content.
 
-## 🚀 Path to Production
+## 🚢 Path to Production
 
-- **Deploy target** — containerize `server/` (Python + Node.js for `npx`) and deploy to **Cloud Run** with session affinity, WebSocket-friendly request timeouts and min instances to avoid cold starts; serve `client/` from Cloud Storage / Firebase Hosting.
-- **CI/CD** — **Cloud Build** trigger: lint, unit tests, image build → **Artifact Registry** → deploy to Cloud Run with staged traffic splitting.
-- **State** — replace `InMemorySessionService` with a persistent session service (e.g. Vertex AI session service / database-backed) for resumption across instances.
-- **Observability** — structured logs in **Cloud Logging**, latency (time-to-first-audio), interruption and tool-error metrics in **Cloud Monitoring**, and request tracing with **Cloud Trace**.
-- **Evaluation** — build an ADK eval set of travel queries to check tool selection (Search vs Maps), answer grounding and persona adherence before each release.
-- **Scaling & cost** — each connection holds a long-lived Live session; set concurrency per instance, max session duration and idle timeouts, and monitor Gemini Live audio token and Maps API usage with budgets/alerts.
-- **Governance** — pin model versions, review the Maps MCP package version, apply VPC Service Controls / org policies where required.
+- **Deploy:** containerize `server/` (Python plus Node.js for `npx`) and deploy to Cloud Run with session affinity, long request timeouts for WebSockets, and min instances to avoid cold starts. Serve `client/` from Cloud Storage or Firebase Hosting.
+- **CI/CD:** a Cloud Build trigger runs lint and tests, pushes the image to Artifact Registry, and deploys with staged traffic splitting.
+- **State:** swap `InMemorySessionService` for a persistent session service so sessions survive across instances.
+- **Observability:** structured logs in Cloud Logging; time-to-first-audio, interruption and tool-error metrics in Cloud Monitoring; traces in Cloud Trace.
+- **Evaluation:** an ADK eval set of travel queries that checks tool choice (Search vs Maps), grounding and persona before each release.
+- **Scaling and cost:** every connection holds a long-lived Live session. Set per-instance concurrency, max session length and idle timeouts, and put budget alerts on Gemini Live and Maps API usage.
+- **Governance:** pin model versions, pin the Maps MCP package version, and apply VPC Service Controls where required.
 
 ## 👤 Author
 
-**Ashwini Kumar** — [github.com/Ashwinikumar1](https://github.com/Ashwinikumar1)
+**Ashwini Kumar** · [github.com/Ashwinikumar1](https://github.com/Ashwinikumar1)
